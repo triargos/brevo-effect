@@ -1,12 +1,14 @@
-import { Config, Context, Duration, Effect, Layer, Option, Redacted, Schedule } from 'effect'
-import { HttpClient, HttpClientError, HttpClientRequest, type HttpClientResponse } from 'effect/http'
-import { type HttpApi, HttpApiClient, type HttpApiGroup } from 'effect/http-api'
+import { Config, Context, Duration, Effect, Layer, Option, type Redacted, Schedule } from 'effect'
+import { HttpClient, HttpClientError, type HttpClientResponse } from 'effect/http'
+import { HttpApi, HttpApiClient, type HttpApiGroup, HttpApiSecurity } from 'effect/http-api'
 import { type BrevoError, failOnErrorStatus, parseRetryAfter } from './BrevoError.ts'
 
 export class BrevoHttpClient extends Context.Service<
   BrevoHttpClient,
   HttpClient.HttpClient.With<BrevoError | HttpClientError.HttpClientError>
 >()('brevo-effect/BrevoClient/BrevoHttpClient') {}
+
+const apiKeySecurity = HttpApiSecurity.apiKey({ key: 'api-key' })
 
 const idempotentMethods = new Set(['GET', 'HEAD', 'PUT', 'DELETE'])
 const longestRetryDelay = Duration.seconds(30)
@@ -36,7 +38,9 @@ export const layer = ({ apiKey }: { readonly apiKey: Redacted.Redacted }) =>
     BrevoHttpClient,
     Effect.map(HttpClient.HttpClient, (httpClient) =>
       httpClient.pipe(
-        HttpClient.mapRequest(HttpClientRequest.setHeader('api-key', Redacted.value(apiKey))),
+        HttpClient.mapRequest((request) =>
+          HttpApiClient.securityEncode(request, apiKeySecurity, apiKey),
+        ),
         HttpClient.retryTransient({ times: 3, schedule: retrySchedule }),
         HttpClient.transformResponse(Effect.flatMap(failOnErrorStatus)),
       ),
@@ -51,5 +55,8 @@ export const make = <Id extends string, Groups extends HttpApiGroup.Constraint>(
   api: HttpApi.HttpApi<Id, Groups>,
 ) =>
   Effect.flatMap(BrevoHttpClient, (httpClient) =>
-    HttpApiClient.makeWith(api, { httpClient, baseUrl: 'https://api.brevo.com/v3' }),
+    HttpApiClient.makeWith(
+      api.annotate(HttpApi.RedactedNames, { headers: [apiKeySecurity.key] }),
+      { httpClient, baseUrl: 'https://api.brevo.com/v3' },
+    ),
   )

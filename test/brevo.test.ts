@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { inspect } from 'node:util'
 import { Duration, Effect, Fiber, Layer, Option, Redacted } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { TestClock } from 'effect/testing'
@@ -135,4 +136,26 @@ test('gives up when the rate limit resets too late', async () => {
 
   assert.deepEqual(retryAfter, Option.some(Duration.hours(1)))
   assert.equal(requests.length, 1)
+})
+
+test('redacts the API key when an HTTP client logs its requests', async () => {
+  const logged: Array<string> = []
+  const http = HttpClient.make((request) =>
+    Effect.sync(() => {
+      logged.push(inspect(request, { depth: null }))
+      return HttpClientResponse.fromWeb(request, Response.json({}, { status: 201 }))
+    }),
+  )
+  await Effect.runPromise(
+    sendEmail.pipe(
+      Effect.provide(
+        Brevo.layer({ apiKey: Redacted.make('secret') }).pipe(
+          Layer.provide(Layer.succeed(HttpClient.HttpClient, http)),
+        ),
+      ),
+    ),
+  )
+
+  assert.match(logged.join(), /'api-key': '?<redacted/)
+  assert.doesNotMatch(logged.join(), /secret/)
 })
