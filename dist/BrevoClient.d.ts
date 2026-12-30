@@ -1,9 +1,8 @@
 import { Config, Context, Effect, Layer, Redacted } from 'effect';
 import { HttpClient, HttpClientError } from 'effect/http';
 import { type HttpApi, HttpApiClient, type HttpApiGroup } from 'effect/http-api';
-import { BrevoError } from './BrevoError.ts';
-type RequestError = BrevoError | HttpClientError.HttpClientError;
-declare const BrevoHttpClient_base: Context.ServiceClass<BrevoHttpClient, "brevo-effect/BrevoClient/BrevoHttpClient", HttpClient.HttpClient.With<RequestError, never>>;
+import { type BrevoError } from './BrevoError.ts';
+declare const BrevoHttpClient_base: Context.ServiceClass<BrevoHttpClient, "brevo-effect/BrevoClient/BrevoHttpClient", HttpClient.HttpClient.With<BrevoError | HttpClientError.HttpClientError, never>>;
 export declare class BrevoHttpClient extends BrevoHttpClient_base {
 }
 export declare const layer: ({ apiKey }: {

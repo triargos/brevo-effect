@@ -1,6 +1,7 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node'
 import * as OpenApiGenerator from '@effect/openapi-generator/OpenApiGenerator'
 import { Console, Effect, FileSystem, Layer, Schema } from 'effect'
+import { Command, Flag } from 'effect/cli'
 import { FetchHttpClient, HttpClient } from 'effect/http'
 import { refineSchema, refineSpec } from './refine.ts'
 
@@ -51,7 +52,7 @@ const generateApi = Effect.fn('generateApi')(function* (area: string) {
     name: pascalCase(area),
     format: 'httpapi',
     closeObjects: true,
-    onEnter: refineSchema as never,
+    onEnter: refineSchema,
     onWarning: (warning) => warnings.push(warning),
   })
   yield* Effect.forEach(warnings, (warning) =>
@@ -60,9 +61,9 @@ const generateApi = Effect.fn('generateApi')(function* (area: string) {
   return { path: `${outputDirectory}/${area}.ts`, source }
 })
 
-const program = Effect.gen(function* () {
+const generate = Effect.fn('generate')(function* ({ latest }: { readonly latest: boolean }) {
   const fs = yield* FileSystem.FileSystem
-  if (process.argv.includes('--latest')) yield* downloadSpecs
+  if (latest) yield* downloadSpecs
 
   const files = (yield* fs.readDirectory(specDirectory)).sort()
   const apis = yield* Effect.forEach(files, (file) => generateApi(file.replace('.json', '')))
@@ -73,7 +74,18 @@ const program = Effect.gen(function* () {
   yield* Console.log(`Generated ${apis.length} APIs`)
 })
 
-program.pipe(
+const command = Command.make(
+  'generate',
+  {
+    latest: Flag.Boolean('latest').pipe(
+      Flag.withDescription('Download the specs first'),
+      Flag.withDefault(false),
+    ),
+  },
+  generate,
+)
+
+Command.run(command, { version: '0.1.0' }).pipe(
   Effect.provide(
     Layer.mergeAll(
       NodeServices.layer,

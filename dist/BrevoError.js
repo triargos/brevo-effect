@@ -1,36 +1,57 @@
-import { Data, Duration, Effect, Option, Schema } from 'effect';
-export class InvalidRequest extends Data.TaggedError('InvalidRequest') {
+import { Duration, Effect, Option, Schema } from 'effect';
+const failureFields = {
+    status: Schema.Number,
+    code: Schema.String,
+    message: Schema.String,
+    body: Schema.Unknown,
+};
+export class InvalidRequest extends Schema.TaggedError()('InvalidRequest', failureFields) {
 }
-export class Unauthorized extends Data.TaggedError('Unauthorized') {
+export class Unauthorized extends Schema.TaggedError()('Unauthorized', failureFields) {
 }
-export class InsufficientCredits extends Data.TaggedError('InsufficientCredits') {
+export class InsufficientCredits extends Schema.TaggedError()('InsufficientCredits', failureFields) {
 }
-export class PermissionDenied extends Data.TaggedError('PermissionDenied') {
+export class PermissionDenied extends Schema.TaggedError()('PermissionDenied', failureFields) {
 }
-export class NotFound extends Data.TaggedError('NotFound') {
+export class NotFound extends Schema.TaggedError()('NotFound', failureFields) {
 }
-export class Conflict extends Data.TaggedError('Conflict') {
+export class Conflict extends Schema.TaggedError()('Conflict', failureFields) {
 }
-export class RateLimited extends Data.TaggedError('RateLimited') {
+export class Unavailable extends Schema.TaggedError()('Unavailable', failureFields) {
 }
-export class Unavailable extends Data.TaggedError('Unavailable') {
+export class RateLimited extends Schema.TaggedError()('RateLimited', { ...failureFields, retryAfter: Schema.Option(Schema.Duration) }) {
 }
-export class BrevoError extends Data.TaggedError('BrevoError') {
+export const BrevoErrorReason = Schema.Union([
+    InvalidRequest,
+    Unauthorized,
+    InsufficientCredits,
+    PermissionDenied,
+    NotFound,
+    Conflict,
+    Unavailable,
+    RateLimited,
+]);
+export class BrevoError extends Schema.TaggedError()('BrevoError', { reason: BrevoErrorReason }) {
     get message() {
-        return `${this.reason._tag} (${this.reason.status} ${this.reason.code}): ${this.reason.message}`;
+        return `${this.reason.name} (${this.reason.status} ${this.reason.code}): ${this.reason.message}`;
     }
 }
-const decodeBody = Schema.decodeUnknownOption(Schema.Struct({
-    code: Schema.optionalKey(Schema.String),
-    message: Schema.optionalKey(Schema.String),
+const RateLimitHeaders = Schema.Struct({
+    'x-sib-ratelimit-reset': Schema.FiniteFromString.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+export const parseRetryAfter = (response) => Schema.decodeUnknownOption(RateLimitHeaders)(response.headers).pipe(Option.map((headers) => Duration.seconds(headers['x-sib-ratelimit-reset'])));
+const unknownErrorBody = { code: 'unknown', message: 'Brevo returned no message' };
+const decodeErrorBody = Schema.decodeUnknownOption(Schema.Struct({
+    code: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(unknownErrorBody.code))),
+    message: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(unknownErrorBody.message))),
 }));
-const parseRetryAfter = (response) => Option.fromUndefinedOr(response.headers['x-sib-ratelimit-reset']).pipe(Option.map(Number), Option.filter((seconds) => Number.isFinite(seconds) && seconds >= 0), Option.map(Duration.seconds));
-const createReason = (failure, response) => {
-    if (failure.status >= 500)
-        return new Unavailable(failure);
-    if (failure.code === 'not_enough_credits')
+const createReason = (response, { code, message, body }) => {
+    const failure = { status: response.status, code, message, body };
+    if (code === 'not_enough_credits')
         return new InsufficientCredits(failure);
-    switch (failure.status) {
+    if (response.status >= 500)
+        return new Unavailable(failure);
+    switch (response.status) {
         case 401:
             return new Unauthorized(failure);
         case 402:
@@ -51,9 +72,7 @@ const createReason = (failure, response) => {
 export const failOnErrorStatus = Effect.fnUntraced(function* (response) {
     if (response.status < 400)
         return response;
-    const body = yield* response.json.pipe(Effect.orElseSucceed(() => undefined));
-    const { code = 'unknown', message = 'Brevo returned no message' } = Option.getOrElse(decodeBody(body), () => ({}));
-    return yield* new BrevoError({
-        reason: createReason({ status: response.status, code, message, body }, response),
-    });
+    const body = yield* response.json.pipe(Effect.orElseSucceed(() => ({})));
+    const { code, message } = Option.getOrElse(decodeErrorBody(body), () => unknownErrorBody);
+    return yield* new BrevoError({ reason: createReason(response, { code, message, body }) });
 });

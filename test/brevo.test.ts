@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Effect, Fiber, Layer, Redacted } from 'effect'
-import { HttpClient, HttpClientResponse } from 'effect/http'
+import { Duration, Effect, Fiber, Layer, Option, Redacted } from 'effect'
+import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { TestClock } from 'effect/testing'
 import { ContactManagement } from '../src/generated/contact-management.ts'
 import { EmailApi } from '../src/generated/email-api.ts'
@@ -17,8 +17,11 @@ const email = {
 const respondWith = (...responses: ReadonlyArray<Response>) => {
   const requests: Array<{ method: string; url: string; apiKey: string | undefined; body: unknown }> = []
   const http = HttpClient.make((request, url) =>
-    Effect.sync(() => {
-      const body = request.body._tag === 'Uint8Array' ? new TextDecoder().decode(request.body.body) : ''
+    Effect.gen(function* () {
+      const body = yield* HttpClientRequest.toWeb(request).pipe(
+        Effect.flatMap((web) => Effect.promise(() => web.text())),
+        Effect.orDie,
+      )
       requests.push({
         method: request.method,
         url: url.href,
@@ -72,9 +75,14 @@ test('a missing contact can be caught by its reason', async () => {
 
 test('does not send an email twice when Brevo answers 500', async () => {
   const { requests, layer } = respondWith(failure(500, 'internal'))
-  const error = await Effect.runPromise(sendEmail.pipe(Effect.flip, Effect.provide(layer)))
+  const result = await Effect.runPromise(
+    sendEmail.pipe(
+      Effect.catchReason('BrevoError', 'Unavailable', () => Effect.succeed('unavailable')),
+      Effect.provide(layer),
+    ),
+  )
 
-  assert.equal(error._tag === 'BrevoError' && error.reason._tag, 'Unavailable')
+  assert.equal(result, 'unavailable')
   assert.equal(requests.length, 1)
 })
 
@@ -93,4 +101,38 @@ test('waits for the rate limit to reset', async () => {
       assert.equal(requests.length, 2)
     }).pipe(Effect.provide(Layer.mergeAll(layer, TestClock.layer()))),
   )
+})
+
+test('retries a read when Brevo answers 503', async () => {
+  const { requests, layer } = respondWith(
+    failure(503, 'internal'),
+    Response.json({ count: 0, templates: [] }),
+  )
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const brevo = yield* Brevo.make(EmailApi)
+      const fiber = yield* Effect.forkChild(
+        brevo.transactionalEmails.getSmtpTemplates({ query: {} }),
+      )
+      yield* TestClock.adjust('1 second')
+      yield* Fiber.join(fiber)
+      assert.equal(requests.length, 2)
+    }).pipe(Effect.provide(Layer.mergeAll(layer, TestClock.layer()))),
+  )
+})
+
+test('gives up when the rate limit resets too late', async () => {
+  const { requests, layer } = respondWith(
+    failure(429, 'too_many_requests', { 'x-sib-ratelimit-reset': '3600' }),
+  )
+  const retryAfter = await Effect.runPromise(
+    sendEmail.pipe(
+      Effect.flatMap(() => Effect.succeedNone),
+      Effect.catchReason('BrevoError', 'RateLimited', (reason) => Effect.succeed(reason.retryAfter)),
+      Effect.provide(layer),
+    ),
+  )
+
+  assert.deepEqual(retryAfter, Option.some(Duration.hours(1)))
+  assert.equal(requests.length, 1)
 })

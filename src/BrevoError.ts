@@ -1,63 +1,104 @@
-import { Data, Duration, Effect, Option, Schema } from 'effect'
+import { Duration, Effect, Option, Schema } from 'effect'
 import type { HttpClientResponse } from 'effect/http'
 
-type Failure = {
-  readonly status: number
-  readonly code: string
-  readonly message: string
-  readonly body: unknown
+const failureFields = {
+  status: Schema.Number,
+  code: Schema.String,
+  message: Schema.String,
+  body: Schema.Unknown,
 }
 
-export class InvalidRequest extends Data.TaggedError('InvalidRequest')<Failure> {}
-export class Unauthorized extends Data.TaggedError('Unauthorized')<Failure> {}
-export class InsufficientCredits extends Data.TaggedError('InsufficientCredits')<Failure> {}
-export class PermissionDenied extends Data.TaggedError('PermissionDenied')<Failure> {}
-export class NotFound extends Data.TaggedError('NotFound')<Failure> {}
-export class Conflict extends Data.TaggedError('Conflict')<Failure> {}
-export class RateLimited extends Data.TaggedError('RateLimited')<
-  Failure & { readonly retryAfter: Option.Option<Duration.Duration> }
-> {}
-export class Unavailable extends Data.TaggedError('Unavailable')<Failure> {}
+export class InvalidRequest extends Schema.TaggedError<
+  InvalidRequest,
+  { readonly brand: unique symbol }
+>()('InvalidRequest', failureFields) {}
 
-export type BrevoErrorReason =
-  | InvalidRequest
-  | Unauthorized
-  | InsufficientCredits
-  | PermissionDenied
-  | NotFound
-  | Conflict
-  | RateLimited
-  | Unavailable
+export class Unauthorized extends Schema.TaggedError<
+  Unauthorized,
+  { readonly brand: unique symbol }
+>()('Unauthorized', failureFields) {}
 
-export class BrevoError extends Data.TaggedError('BrevoError')<{
-  readonly reason: BrevoErrorReason
-}> {
+export class InsufficientCredits extends Schema.TaggedError<
+  InsufficientCredits,
+  { readonly brand: unique symbol }
+>()('InsufficientCredits', failureFields) {}
+
+export class PermissionDenied extends Schema.TaggedError<
+  PermissionDenied,
+  { readonly brand: unique symbol }
+>()('PermissionDenied', failureFields) {}
+
+export class NotFound extends Schema.TaggedError<
+  NotFound,
+  { readonly brand: unique symbol }
+>()('NotFound', failureFields) {}
+
+export class Conflict extends Schema.TaggedError<
+  Conflict,
+  { readonly brand: unique symbol }
+>()('Conflict', failureFields) {}
+
+export class Unavailable extends Schema.TaggedError<
+  Unavailable,
+  { readonly brand: unique symbol }
+>()('Unavailable', failureFields) {}
+
+export class RateLimited extends Schema.TaggedError<
+  RateLimited,
+  { readonly brand: unique symbol }
+>()('RateLimited', { ...failureFields, retryAfter: Schema.Option(Schema.Duration) }) {}
+
+export const BrevoErrorReason = Schema.Union([
+  InvalidRequest,
+  Unauthorized,
+  InsufficientCredits,
+  PermissionDenied,
+  NotFound,
+  Conflict,
+  Unavailable,
+  RateLimited,
+])
+export type BrevoErrorReason = typeof BrevoErrorReason.Type
+
+export class BrevoError extends Schema.TaggedError<
+  BrevoError,
+  { readonly brand: unique symbol }
+>()('BrevoError', { reason: BrevoErrorReason }) {
   override get message() {
-    return `${this.reason._tag} (${this.reason.status} ${this.reason.code}): ${this.reason.message}`
+    return `${this.reason.name} (${this.reason.status} ${this.reason.code}): ${this.reason.message}`
   }
 }
 
-const decodeBody = Schema.decodeUnknownOption(
+const RateLimitHeaders = Schema.Struct({
+  'x-sib-ratelimit-reset': Schema.FiniteFromString.check(Schema.isGreaterThanOrEqualTo(0)),
+})
+
+export const parseRetryAfter = (response: HttpClientResponse.HttpClientResponse) =>
+  Schema.decodeUnknownOption(RateLimitHeaders)(response.headers).pipe(
+    Option.map((headers) => Duration.seconds(headers['x-sib-ratelimit-reset'])),
+  )
+
+const unknownErrorBody = { code: 'unknown', message: 'Brevo returned no message' }
+
+const decodeErrorBody = Schema.decodeUnknownOption(
   Schema.Struct({
-    code: Schema.optionalKey(Schema.String),
-    message: Schema.optionalKey(Schema.String),
+    code: Schema.String.pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed(unknownErrorBody.code)),
+    ),
+    message: Schema.String.pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed(unknownErrorBody.message)),
+    ),
   }),
 )
 
-const parseRetryAfter = (response: HttpClientResponse.HttpClientResponse) =>
-  Option.fromUndefinedOr(response.headers['x-sib-ratelimit-reset']).pipe(
-    Option.map(Number),
-    Option.filter((seconds) => Number.isFinite(seconds) && seconds >= 0),
-    Option.map(Duration.seconds),
-  )
-
 const createReason = (
-  failure: Failure,
   response: HttpClientResponse.HttpClientResponse,
+  { code, message, body }: { readonly code: string; readonly message: string; readonly body: unknown },
 ): BrevoErrorReason => {
-  if (failure.status >= 500) return new Unavailable(failure)
-  if (failure.code === 'not_enough_credits') return new InsufficientCredits(failure)
-  switch (failure.status) {
+  const failure = { status: response.status, code, message, body }
+  if (code === 'not_enough_credits') return new InsufficientCredits(failure)
+  if (response.status >= 500) return new Unavailable(failure)
+  switch (response.status) {
     case 401:
       return new Unauthorized(failure)
     case 402:
@@ -81,12 +122,7 @@ export const failOnErrorStatus = Effect.fnUntraced(function* (
 ) {
   if (response.status < 400) return response
 
-  const body = yield* response.json.pipe(Effect.orElseSucceed(() => undefined))
-  const { code = 'unknown', message = 'Brevo returned no message' } = Option.getOrElse(
-    decodeBody(body),
-    () => ({}) as { code?: string; message?: string },
-  )
-  return yield* new BrevoError({
-    reason: createReason({ status: response.status, code, message, body }, response),
-  })
+  const body = yield* response.json.pipe(Effect.orElseSucceed(() => ({})))
+  const { code, message } = Option.getOrElse(decodeErrorBody(body), () => unknownErrorBody)
+  return yield* new BrevoError({ reason: createReason(response, { code, message, body }) })
 })

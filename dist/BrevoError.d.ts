@@ -1,61 +1,96 @@
-import { Duration, Effect, Option } from 'effect';
+import { Duration, Effect, Option, Schema } from 'effect';
 import type { HttpClientResponse } from 'effect/http';
-type Failure = {
-    readonly status: number;
-    readonly code: string;
-    readonly message: string;
-    readonly body: unknown;
-};
-declare const InvalidRequest_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "InvalidRequest";
-} & Readonly<A>;
-export declare class InvalidRequest extends InvalidRequest_base<Failure> {
+declare const InvalidRequest_base: Schema.Class<InvalidRequest, Schema.TaggedStruct<"InvalidRequest", {
+    status: Schema.Number;
+    code: Schema.String;
+    message: Schema.String;
+    body: Schema.Unknown;
+}>, import("effect/Cause").YieldableError & {
+    readonly brand: unique symbol;
+}>;
+export declare class InvalidRequest extends InvalidRequest_base {
 }
-declare const Unauthorized_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "Unauthorized";
-} & Readonly<A>;
-export declare class Unauthorized extends Unauthorized_base<Failure> {
+declare const Unauthorized_base: Schema.Class<Unauthorized, Schema.TaggedStruct<"Unauthorized", {
+    status: Schema.Number;
+    code: Schema.String;
+    message: Schema.String;
+    body: Schema.Unknown;
+}>, import("effect/Cause").YieldableError & {
+    readonly brand: unique symbol;
+}>;
+export declare class Unauthorized extends Unauthorized_base {
 }
-declare const InsufficientCredits_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "InsufficientCredits";
-} & Readonly<A>;
-export declare class InsufficientCredits extends InsufficientCredits_base<Failure> {
+declare const InsufficientCredits_base: Schema.Class<InsufficientCredits, Schema.TaggedStruct<"InsufficientCredits", {
+    status: Schema.Number;
+    code: Schema.String;
+    message: Schema.String;
+    body: Schema.Unknown;
+}>, import("effect/Cause").YieldableError & {
+    readonly brand: unique symbol;
+}>;
+export declare class InsufficientCredits extends InsufficientCredits_base {
 }
-declare const PermissionDenied_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "PermissionDenied";
-} & Readonly<A>;
-export declare class PermissionDenied extends PermissionDenied_base<Failure> {
+declare const PermissionDenied_base: Schema.Class<PermissionDenied, Schema.TaggedStruct<"PermissionDenied", {
+    status: Schema.Number;
+    code: Schema.String;
+    message: Schema.String;
+    body: Schema.Unknown;
+}>, import("effect/Cause").YieldableError & {
+    readonly brand: unique symbol;
+}>;
+export declare class PermissionDenied extends PermissionDenied_base {
 }
-declare const NotFound_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "NotFound";
-} & Readonly<A>;
-export declare class NotFound extends NotFound_base<Failure> {
+declare const NotFound_base: Schema.Class<NotFound, Schema.TaggedStruct<"NotFound", {
+    status: Schema.Number;
+    code: Schema.String;
+    message: Schema.String;
+    body: Schema.Unknown;
+}>, import("effect/Cause").YieldableError & {
+    readonly brand: unique symbol;
+}>;
+export declare class NotFound extends NotFound_base {
 }
-declare const Conflict_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "Conflict";
-} & Readonly<A>;
-export declare class Conflict extends Conflict_base<Failure> {
+declare const Conflict_base: Schema.Class<Conflict, Schema.TaggedStruct<"Conflict", {
+    status: Schema.Number;
+    code: Schema.String;
+    message: Schema.String;
+    body: Schema.Unknown;
+}>, import("effect/Cause").YieldableError & {
+    readonly brand: unique symbol;
+}>;
+export declare class Conflict extends Conflict_base {
 }
-declare const RateLimited_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "RateLimited";
-} & Readonly<A>;
-export declare class RateLimited extends RateLimited_base<Failure & {
-    readonly retryAfter: Option.Option<Duration.Duration>;
-}> {
+declare const Unavailable_base: Schema.Class<Unavailable, Schema.TaggedStruct<"Unavailable", {
+    status: Schema.Number;
+    code: Schema.String;
+    message: Schema.String;
+    body: Schema.Unknown;
+}>, import("effect/Cause").YieldableError & {
+    readonly brand: unique symbol;
+}>;
+export declare class Unavailable extends Unavailable_base {
 }
-declare const Unavailable_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "Unavailable";
-} & Readonly<A>;
-export declare class Unavailable extends Unavailable_base<Failure> {
+declare const RateLimited_base: Schema.Class<RateLimited, Schema.TaggedStruct<"RateLimited", {
+    readonly status: Schema.Number;
+    readonly code: Schema.String;
+    readonly message: Schema.String;
+    readonly body: Schema.Unknown;
+    readonly retryAfter: Schema.Option<Schema.Duration>;
+}>, import("effect/Cause").YieldableError & {
+    readonly brand: unique symbol;
+}>;
+export declare class RateLimited extends RateLimited_base {
 }
-export type BrevoErrorReason = InvalidRequest | Unauthorized | InsufficientCredits | PermissionDenied | NotFound | Conflict | RateLimited | Unavailable;
-declare const BrevoError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "BrevoError";
-} & Readonly<A>;
-export declare class BrevoError extends BrevoError_base<{
-    readonly reason: BrevoErrorReason;
-}> {
+export declare const BrevoErrorReason: Schema.Union<readonly [typeof InvalidRequest, typeof Unauthorized, typeof InsufficientCredits, typeof PermissionDenied, typeof NotFound, typeof Conflict, typeof Unavailable, typeof RateLimited]>;
+export type BrevoErrorReason = typeof BrevoErrorReason.Type;
+declare const BrevoError_base: Schema.Class<BrevoError, Schema.TaggedStruct<"BrevoError", {
+    readonly reason: Schema.Union<readonly [typeof InvalidRequest, typeof Unauthorized, typeof InsufficientCredits, typeof PermissionDenied, typeof NotFound, typeof Conflict, typeof Unavailable, typeof RateLimited]>;
+}>, import("effect/Cause").YieldableError & {
+    readonly brand: unique symbol;
+}>;
+export declare class BrevoError extends BrevoError_base {
     get message(): string;
 }
+export declare const parseRetryAfter: (response: HttpClientResponse.HttpClientResponse) => Option.Option<Duration.Duration>;
 export declare const failOnErrorStatus: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<HttpClientResponse.HttpClientResponse, BrevoError, never>;
 export {};

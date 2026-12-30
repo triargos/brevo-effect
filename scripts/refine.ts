@@ -1,3 +1,5 @@
+import type { JsonSchema } from 'effect'
+
 type Json = Record<string, any>
 
 const methods = ['get', 'post', 'put', 'patch', 'delete']
@@ -35,7 +37,7 @@ export const refineSpec = (spec: Json): Json => ({
   ),
 })
 
-export const refineSchema = <S extends Json>(schema: S) => {
+export const refineSchema = (schema: JsonSchema.JsonSchema): JsonSchema.JsonSchema => {
   const { title, description, example, examples, ...rest } = schema
   return rest
 }
