@@ -1,0 +1,31 @@
+{
+  "name": "brevo-effect",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.js",
+    "./*": "./dist/generated/*.js"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.ts",
+    "generate:latest": "node scripts/generate.ts --latest",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "test": "node --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "peerDependencies": {
+    "effect": "~4.2.2"
+  },
+  "devDependencies": {
+    "@effect/openapi-generator": "4.2.2",
+    "@effect/platform-node": "4.2.2",
+    "@types/node": "^24",
+    "effect": "4.2.2",
+    "typescript": "7.1.2"
+  }
+}

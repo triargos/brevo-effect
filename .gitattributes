@@ -1,0 +1,3 @@
+dist/** linguist-generated
+src/generated/** linguist-generated
+spec/** linguist-generated
